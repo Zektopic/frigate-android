@@ -119,3 +119,108 @@ jobs:
       - name: Report
         if: always()
         run: cat out/*/report.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "no report written" >> "$GITHUB_STEP_SUMMARY"
+
+  emulator:
+    name: Android emulator (x86_64), OpenSSL ${{ matrix.openssl }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        openssl: ['on', 'off']
+    env:
+      NDK_VERSION: 27.2.12479018  # r27c
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install CMake 3.31
+        run: |
+          pipx install --force cmake==3.31.6
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-linux-android
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Android SDK & NDK ${{ env.NDK_VERSION }}
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools ndk;${{ env.NDK_VERSION }}"
+
+      - name: Export ANDROID_NDK_HOME
+        run: |
+          test -f "$ANDROID_HOME/ndk/$NDK_VERSION/source.properties"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - uses: actions/cache@v6
+        with:
+          path: spikes/libtorrent-android/.cache/downloads
+          key: lt-spike-sources-${{ hashFiles('spikes/libtorrent-android/build.sh') }}
+
+      - name: Build x86_64 Android binaries
+        run: |
+          cmake --version
+          ./build.sh --abi x86_64 --openssl "${{ matrix.openssl }}"
+
+      - name: Enable KVM group permissions
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run lt-smoke on Android API 34 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          disable-animations: true
+          working-directory: spikes/libtorrent-android
+          script: |
+            set -euo pipefail
+            OUT_DIR="out/android-x86_64-api26-openssl-${{ matrix.openssl }}"
+            adb push "$OUT_DIR/lt-smoke" /data/local/tmp/lt-smoke
+            adb shell chmod 755 /data/local/tmp/lt-smoke
+
+            SMOKE_LOG=$(adb shell '/data/local/tmp/lt-smoke /data/local/tmp/lt-spike 67108864; echo EXIT=$?' | tr -d '\r')
+            echo "$SMOKE_LOG"
+            echo "$SMOKE_LOG" | grep -q '^EXIT=0$'
+            echo "$SMOKE_LOG" | grep -q '^PASS '
+
+            GW_LOG=$(adb shell 'LT_SPIKE_PRESET=gateway /data/local/tmp/lt-smoke /data/local/tmp/lt-spike-gw 16777216; echo EXIT=$?' | tr -d '\r')
+            echo "$GW_LOG"
+            echo "$GW_LOG" | grep -q '^EXIT=0$'
+            echo "$GW_LOG" | grep -q 'preset=gateway'
+            echo "$GW_LOG" | grep -q '^PASS '
+
+            adb shell rm -rf /data/local/tmp/lt-spike /data/local/tmp/lt-spike-gw /data/local/tmp/lt-smoke
+
+            REPORT="$OUT_DIR/report.md"
+            sed -i '/^Smoke test not run:/d' "$REPORT"
+            {
+              echo "#### Android API 34 emulator smoke test (64 MiB default + 16 MiB gateway preset)"
+              echo
+              echo '```'
+              echo "$SMOKE_LOG"
+              echo "---"
+              echo "$GW_LOG"
+              echo '```'
+            } >> "$REPORT"
+
+      - name: Report
+        if: always()
+        run: cat out/*/report.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "no report written" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: lt-spike-android-x86_64-openssl-${{ matrix.openssl }}
+          path: spikes/libtorrent-android/out/
+          if-no-files-found: warn
