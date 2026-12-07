@@ -8,6 +8,7 @@
 //! These environment variables change the configuration under test; unset
 //! keeps libtorrent's defaults:
 //!
+//!     LT_SPIKE_PRESET=default|gateway (gateway applies aio_threads=2 unless overridden)
 //!     LT_SPIKE_DISK_IO=mmap|posix
 //!     LT_SPIKE_TORRENT=hybrid|v1|v2
 //!     LT_SPIKE_HASHING_THREADS=N
@@ -22,7 +23,7 @@ use lt_spike::ffi;
 const DEFAULT_SIZE: u64 = 16 << 20;
 const TIMEOUT_MS: u64 = 120_000;
 
-fn options_from_env() -> Result<ffi::TransferOptions, String> {
+fn options_from_env() -> Result<(String, ffi::TransferOptions), String> {
     let text = |name: &str| std::env::var(name).unwrap_or_default();
     let count = |name: &str| match std::env::var(name) {
         Err(_) => Ok(0),
@@ -31,13 +32,30 @@ fn options_from_env() -> Result<ffi::TransferOptions, String> {
             _ => Err(format!("{name} must be a positive integer, got {v:?}")),
         },
     };
-    Ok(ffi::TransferOptions {
-        disk_io: text("LT_SPIKE_DISK_IO"),
-        torrent: text("LT_SPIKE_TORRENT"),
-        hashing_threads: count("LT_SPIKE_HASHING_THREADS")?,
-        aio_threads: count("LT_SPIKE_AIO_THREADS")?,
-        trace: std::env::var("LT_SPIKE_TRACE").is_ok_and(|v| v == "1"),
-    })
+    let preset = match text("LT_SPIKE_PRESET").as_str() {
+        "" | "default" => "default".to_owned(),
+        "gateway" => "gateway".to_owned(),
+        other => {
+            return Err(format!(
+                "LT_SPIKE_PRESET must be default or gateway, got {other:?}"
+            ));
+        }
+    };
+    let mut aio_threads = count("LT_SPIKE_AIO_THREADS")?;
+    if preset == "gateway" && aio_threads == 0 {
+        // Recommended phone/gateway default from SM6225 baseline (#18).
+        aio_threads = 2;
+    }
+    Ok((
+        preset,
+        ffi::TransferOptions {
+            disk_io: text("LT_SPIKE_DISK_IO"),
+            torrent: text("LT_SPIKE_TORRENT"),
+            hashing_threads: count("LT_SPIKE_HASHING_THREADS")?,
+            aio_threads,
+            trace: std::env::var("LT_SPIKE_TRACE").is_ok_and(|v| v == "1"),
+        },
+    ))
 }
 
 fn main() -> ExitCode {
@@ -59,7 +77,7 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
 
-    let options = match options_from_env() {
+    let (preset, options) = match options_from_env() {
         Ok(o) => o,
         Err(e) => {
             eprintln!("{e}");
@@ -73,7 +91,8 @@ fn main() -> ExitCode {
     println!("boost      {}", ffi::boost_version());
     println!("crypto     {}", ffi::crypto_backend());
     println!(
-        "options    disk_io={} torrent={} hashing_threads={} aio_threads={}",
+        "options    preset={} disk_io={} torrent={} hashing_threads={} aio_threads={}",
+        preset,
         or_default(&options.disk_io),
         or_default(&options.torrent),
         or_default_n(options.hashing_threads),

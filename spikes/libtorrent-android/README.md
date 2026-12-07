@@ -64,6 +64,7 @@ libtorrent's default):
 
 | Variable | Values | libtorrent default |
 |---|---|---|
+| `LT_SPIKE_PRESET` | `default`, `gateway` (`aio_threads=2` unless overridden) | `default` |
 | `LT_SPIKE_DISK_IO` | `mmap`, `posix` | `mmap` on 64-bit |
 | `LT_SPIKE_TORRENT` | `hybrid`, `v1`, `v2` | `hybrid` (SHA-1 and SHA-256 on every piece) |
 | `LT_SPIKE_HASHING_THREADS` | positive integer | 1 |
@@ -72,6 +73,14 @@ libtorrent's default):
 
 ```bash
 adb shell LT_SPIKE_DISK_IO=posix /data/local/tmp/lt-smoke /data/local/tmp/lt-spike 268435456
+adb shell LT_SPIKE_PRESET=gateway /data/local/tmp/lt-smoke /data/local/tmp/lt-spike 67108864
+```
+
+To reproduce the interleaved multi-round device benchmark and summarize CSV results:
+
+```bash
+./bench.sh results.csv 268435456 5 'on-default|on/lt-smoke|' 'on-gateway|on/lt-smoke|LT_SPIKE_PRESET=gateway'
+./summarize.sh results.csv
 ```
 
 ## What counts as a pass
@@ -116,8 +125,11 @@ and `aio_threads=2` takes:
 
 - **Build with OpenSSL.** Without it, libtorrent hashes in portable C. OpenSSL gives it the CPU's
   SHA instructions: hashing is about 7× faster at a sixth of the CPU. The only other hash backend
-  libtorrent supports on Android, libgcrypt, is disabled in `build.sh`. The cost is 6.4 MiB on
-  the stripped library (10.5 MiB against 4.1 MiB).
+  libtorrent supports on Android, libgcrypt, is disabled in `build.sh`. An untrimmed OpenSSL build
+  cost +6.4 MiB on the stripped library (10.5 MiB against 4.1 MiB); `build.sh` now disables unused
+  OpenSSL engines/legacy/ciphers (`no-legacy`, `no-engine`, etc.) with `-ffunction-sections
+  -fdata-sections` and `-Wl,--gc-sections` to trim binary overhead while keeping TLS 1.2/1.3,
+  BitTorrent PE, and hardware SHA intact.
 - **Set `aio_threads` to 2 on phones.** Compared with libtorrent's default of 10, it cut session
   CPU by 36% (40.6 to 25.8 s per GiB) and the transfer was slightly faster. 4 threads sits in
   between, and 1 is too few: the transfer takes 57% longer. Here both sessions share one process
@@ -164,5 +176,8 @@ and `aio_threads=2` takes:
   next step is to load the cdylib from a minimal APK over JNI and run the same transfer there.
 - **32-bit ABIs** (armeabi-v7a, x86).
 - **A custom `disk_interface`** that maps pieces onto the 256 MiB pack files.
-- **A device or emulator run in CI.** CI only builds and checks the Android binaries. It runs the
-  smoke test on the Linux host.
+- **A physical-device run in CI.** CI now runs `lt-smoke` on both the Linux host and an Android
+  API 34 `x86_64` emulator (default 64 MiB + `LT_SPIKE_PRESET=gateway` 16 MiB), which catches
+  Android-only failures like `enum_route` (#15) and startup races (#16). Physical hardware is still
+  needed for ARMv8 SHA performance baselines, multi-peer real-network evaluation, and loading the
+  cdylib from an APK as `untrusted_app`.
