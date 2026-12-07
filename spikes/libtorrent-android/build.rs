@@ -45,6 +45,10 @@ fn main() {
         println!("cargo:rustc-link-lib=static=crypto");
     }
 
+    // Strip unreferenced OpenSSL/C++ sections from the cdylib while preserving
+    // the exported lt_spike_loopback_transfer root.
+    println!("cargo:rustc-cdylib-link-arg=-Wl,--gc-sections");
+
     if target_os == "android" {
         // build.sh sets CXXSTDLIB=c++_static so cc links libc++ statically:
         // the NDK's advice when an app ships a single native library. The

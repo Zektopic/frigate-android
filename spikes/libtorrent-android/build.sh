@@ -127,7 +127,7 @@ BOOST_SRC=$(fetch "$BOOST_URL" "$BOOST_SHA256")
 if [ "$OPENSSL" = on ]; then OPENSSL_SRC=$(fetch "$OPENSSL_URL" "$OPENSSL_SHA256"); fi
 
 # Skip the native stages when this exact configuration is already installed.
-STAMP="lt=$LT_VERSION boost=$BOOST_VERSION openssl=$OPENSSL/$OPENSSL_VERSION ndk=$NDK_DESC"
+STAMP="lt=$LT_VERSION boost=$BOOST_VERSION openssl=$OPENSSL/$OPENSSL_VERSION-trimmed-v1 ndk=$NDK_DESC"
 if [ -f "$PREFIX/.stamp" ] && [ "$(cat "$PREFIX/.stamp")" = "$STAMP" ]; then
   log "Native libraries up to date in $PREFIX"
 else
@@ -137,17 +137,27 @@ else
   # --- OpenSSL ------------------------------------------------------------------
 
   if [ "$OPENSSL" = on ]; then
-    stage_start "OpenSSL $OPENSSL_VERSION"
+    stage_start "OpenSSL $OPENSSL_VERSION (trimmed)"
     rm -rf "$BUILD/openssl"
     cp -R "$OPENSSL_SRC" "$BUILD/openssl"
+    OPENSSL_TRIM_ARGS=(
+      no-shared no-tests no-docs no-apps no-autoload-config
+      no-legacy no-engine no-dso no-ui-console
+      no-aria no-bf no-blake2 no-camellia no-cast no-cmac
+      no-cms no-cmp no-ct no-des no-dsa no-gost no-http
+      no-idea no-md4 no-mdc2 no-ocsp no-quic no-rc2
+      no-rfc3779 no-rmd160 no-scrypt no-seed no-siphash
+      no-sm2 no-sm3 no-sm4 no-srp no-srtp no-ts no-whirlpool
+      -fPIC -ffunction-sections -fdata-sections
+    )
     (
       cd "$BUILD/openssl"
       if [ "$HOST" = 1 ]; then
-        ./Configure no-shared no-tests no-docs -fPIC --prefix="$PREFIX" --libdir=lib
+        ./Configure "${OPENSSL_TRIM_ARGS[@]}" --prefix="$PREFIX" --libdir=lib
       else
         export ANDROID_NDK_ROOT=$NDK PATH=$LLVM_BIN:$PATH
         ./Configure "$OPENSSL_TARGET" -D__ANDROID_API__="$API" \
-          no-shared no-tests no-docs -fPIC --prefix="$PREFIX" --libdir=lib
+          "${OPENSSL_TRIM_ARGS[@]}" --prefix="$PREFIX" --libdir=lib
       fi
       make -j"$JOBS" build_libs >/dev/null
       make install_dev >/dev/null
