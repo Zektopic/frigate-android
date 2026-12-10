@@ -378,3 +378,11 @@ every pull request to `main`. Unit tests and the build are the gates; lint is ad
 
 Please make sure `./gradlew testDebugUnitTest assembleDebug` passes locally before opening a PR, and
 avoid committing logs, keystores or camera credentials — `.gitignore` covers the usual suspects.
+
+## Security
+
+See [`SECURITY.md`](SECURITY.md) for supported versions and private vulnerability reporting. Do not open public issues for vulnerabilities.
+
+## License
+
+No license has been specified yet. Until the owner adds a `LICENSE` file, all rights are reserved — please open an issue before reusing code. *(Adding a LICENSE (e.g. MIT) is recommended as a follow-up owner decision; this PR does not choose a license for you.)*
