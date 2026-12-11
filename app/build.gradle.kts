@@ -126,7 +126,7 @@ dependencies {
     implementation("androidx.hilt:hilt-navigation-compose:1.1.0")
 
     // Embedded Web Server - Ktor (Inside Foreground Service)
-    val ktorVersion = "2.3.8"
+    val ktorVersion = "3.6.2"
     implementation("io.ktor:ktor-server-core:$ktorVersion")
     implementation("io.ktor:ktor-server-netty:$ktorVersion")
     implementation("io.ktor:ktor-server-content-negotiation:$ktorVersion")
