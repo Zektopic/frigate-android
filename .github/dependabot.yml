@@ -29,6 +29,10 @@ updates:
       # Majors need migration work; upgrade them deliberately.
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # Hilt 2.61's Gradle plugin requires AGP 9, and AGP 9 is a major
+      # upgrade (skipped above). Move Dagger/Hilt together with AGP 9.
+      - dependency-name: "com.google.dagger*"
+      - dependency-name: "androidx.hilt*"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
