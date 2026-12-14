@@ -16,6 +16,24 @@ the behaviour of the Frigate web UI, and tuned to run on hardware you already ow
 
 ---
 
+## Contents
+
+- [Overview](#overview)
+- [Features](#features)
+- [Motion, zones and review](#motion-zones-and-review)
+- [Performance on low-end hardware](#performance-on-low-end-hardware)
+- [Requirements](#requirements)
+- [Architecture](#architecture)
+- [Getting started](#getting-started)
+- [Tech stack](#tech-stack)
+- [Project layout](#project-layout)
+- [Scope and limitations](#scope-and-limitations)
+- [Contributing](#contributing)
+- [Security](#security)
+- [License](#license)
+
+---
+
 ## Overview
 
 Frigate Android turns a spare phone or tablet into a self-contained NVR viewer. It ingests RTSP
@@ -333,6 +351,7 @@ app/src/main/java/com/zektopic/frigate/
 ├── MainActivity.kt                    # Compose host, service binding, first-run seeding
 ├── service/
 │   ├── NvrService.kt                  # foreground service: streams, motion, events, recording, alerts
+│   ├── BootReceiver.kt                # restarts NvrService after reboot or app update
 │   └── SystemStats.kt                 # counters to per-interval rates for the System page
 ├── ai/MotionDetector.kt               # Frigate's motion detector, ported
 ├── media/
@@ -381,8 +400,10 @@ avoid committing logs, keystores or camera credentials — `.gitignore` covers t
 
 ## Security
 
-See [`SECURITY.md`](SECURITY.md) for supported versions and private vulnerability reporting. Do not open public issues for vulnerabilities.
+- Camera credentials in stream URLs are masked (`rtsp://*:*@host`) across the HTTP API, diagnostics, and logs (`CredentialRedactor`).
+- Android Auto Backup / `adb backup` is disabled (`android:allowBackup="false"`) so stored YAML configs and camera credentials are not extracted by backups.
+- See [`SECURITY.md`](SECURITY.md) for supported versions and private vulnerability reporting. Do not open public issues for vulnerabilities.
 
 ## License
 
-No license has been specified yet. Until the owner adds a `LICENSE` file, all rights are reserved — please open an issue before reusing code. *(Adding a LICENSE (e.g. MIT) is recommended as a follow-up owner decision; this PR does not choose a license for you.)*
+No license has been specified yet. Until a `LICENSE` file is added, all rights are reserved — please open an issue before reusing code.

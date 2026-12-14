@@ -35,12 +35,12 @@ log() { printf '\n==> %s\n' "$*"; }
 
 while [ $# -gt 0 ]; do
   case $1 in
-    --abi) ABI=$2; shift 2 ;;
-    --api) API=$2; shift 2 ;;
-    --openssl) OPENSSL=$2; shift 2 ;;
+    --abi) [ $# -ge 2 ] || die "--abi requires a value"; ABI=$2; shift 2 ;;
+    --api) [ $# -ge 2 ] || die "--api requires a value"; API=$2; shift 2 ;;
+    --openssl) [ $# -ge 2 ] || die "--openssl requires a value"; OPENSSL=$2; shift 2 ;;
     --host) HOST=1; shift ;;
     --clean) CLEAN=1; shift ;;
-    -j|--jobs) JOBS=$2; shift 2 ;;
+    -j|--jobs) [ $# -ge 2 ] || die "$1 requires a value"; JOBS=$2; shift 2 ;;
     -h|--help) usage ;;
     *) echo "unknown argument: $1" >&2; usage 2 ;;
   esac
@@ -94,7 +94,7 @@ if command -v ninja >/dev/null; then GENERATOR=(-G Ninja); else GENERATOR=(); fi
 if command -v sha256sum >/dev/null; then SHA256=(sha256sum); else SHA256=(shasum -a 256); fi
 
 stage_start() { STAGE_T0=$(date +%s); log "$1"; }
-stage_end() { eval "$1=$(( $(date +%s) - STAGE_T0 ))s"; }
+stage_end() { printf -v "$1" '%ss' "$(( $(date +%s) - STAGE_T0 ))"; }
 T_OPENSSL=cached T_LIBTORRENT=cached T_CARGO=cached
 [ "$OPENSSL" = on ] || T_OPENSSL=n/a
 
