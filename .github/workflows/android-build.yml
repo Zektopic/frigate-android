@@ -3,6 +3,10 @@ name: Android CI/CD Pipeline
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 on:
   push:
     branches:
@@ -17,6 +21,7 @@ jobs:
   build:
     name: Build & Package APK
     runs-on: [self-hosted, manupa-hnx]
+    timeout-minutes: 30
 
     steps:
       - name: Checkout Code

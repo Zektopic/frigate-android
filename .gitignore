@@ -36,3 +36,12 @@ screencap*.png
 db.sqlite
 frigate_nvr_database
 /scratch/
+
+# Local stream dumps, keystores, and environment secrets
+go2rtc_streams.json
+*.jks
+*.keystore
+keystore.properties
+.env
+.env.*
+!.env.example
