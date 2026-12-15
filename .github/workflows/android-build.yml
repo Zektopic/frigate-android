@@ -17,6 +17,7 @@ jobs:
   build:
     name: Build & Package APK
     runs-on: [self-hosted, manupa-hnx]
+    timeout-minutes: 60
 
     steps:
       - name: Checkout Code
