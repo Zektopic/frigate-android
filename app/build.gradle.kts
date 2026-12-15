@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.zektopic.frigate"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.zektopic.frigate"
@@ -42,7 +42,7 @@ android {
         compose = true
     }
     composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.8"
+        kotlinCompilerExtensionVersion = "1.5.15"
     }
     packaging {
         resources {
@@ -85,7 +85,7 @@ dependencies {
     // Core Android and Ktx
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
-    implementation("androidx.appcompat:appcompat:1.6.1")
+    implementation("androidx.appcompat:appcompat:1.7.1")
 
     // Activity and Jetpack Compose
     implementation("androidx.activity:activity-compose:1.8.2")
@@ -126,24 +126,25 @@ dependencies {
     implementation("androidx.hilt:hilt-navigation-compose:1.1.0")
 
     // Embedded Web Server - Ktor (Inside Foreground Service)
-    val ktorVersion = "2.3.8"
+    val ktorVersion = "2.3.13"
     implementation("io.ktor:ktor-server-core:$ktorVersion")
     implementation("io.ktor:ktor-server-netty:$ktorVersion")
     implementation("io.ktor:ktor-server-content-negotiation:$ktorVersion")
     implementation("io.ktor:ktor-serialization-kotlinx-json:$ktorVersion")
 
     // YAML parsing
-    implementation("org.yaml:snakeyaml:2.2")
+    implementation("org.yaml:snakeyaml:2.7")
 
     // DataStore for app preferences (notifications, etc.)
-    implementation("androidx.datastore:datastore-preferences:1.0.0")
+    implementation("androidx.datastore:datastore-preferences:1.1.7")
 
     // Testing
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.mockito:mockito-core:5.8.0")
-    testImplementation("org.mockito.kotlin:mockito-kotlin:5.2.1")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.0")
+    testImplementation("org.mockito:mockito-core:5.25.0")
+    testImplementation("org.mockito.kotlin:mockito-kotlin:5.4.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     // Renders Compose screens to PNG on the JVM (see ScreenshotTest)
+    // Kept at 1.11.0 / 4.11.1 until Kotlin is upgraded from 1.9.25 (Roborazzi 1.81+ uses Kotlin 2.3 metadata)
     testImplementation("org.robolectric:robolectric:4.11.1")
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.11.0")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.11.0")
