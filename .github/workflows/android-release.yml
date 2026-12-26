@@ -1,0 +1,145 @@
+name: Android Release
+
+permissions:
+  contents: read
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Version name for a manual release (e.g. 1.0.0 or 1.0.0-rc.1)'
+        required: true
+        default: '1.0.0'
+      draft:
+        description: 'Publish as a draft release'
+        type: boolean
+        required: false
+        default: false
+      prerelease:
+        description: 'Mark as a pre-release (auto-enabled for versions containing -)'
+        type: boolean
+        required: false
+        default: false
+
+jobs:
+  release:
+    name: Build & Publish Release APK
+    runs-on: [self-hosted, manupa-hnx]
+    timeout-minutes: 60
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Configure Git safe directory
+        run: git config --global --add safe.directory '*'
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Resolve version
+        id: version
+        env:
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+          INPUT_DRAFT: ${{ inputs.draft }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="$INPUT_VERSION_NAME"
+          fi
+          echo "version_name=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+          IS_DRAFT="false"
+          if [ "${INPUT_DRAFT}" = "true" ]; then
+            IS_DRAFT="true"
+          fi
+          echo "is_draft=${IS_DRAFT}" >> "$GITHUB_OUTPUT"
+
+          IS_PRERELEASE="false"
+          if [ "${INPUT_PRERELEASE}" = "true" ] || [[ "${VERSION}" == *-* ]]; then
+            IS_PRERELEASE="true"
+          fi
+          echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+
+      - name: Run Unit Tests
+        run: ./gradlew testDebugUnitTest --stacktrace
+
+      - name: Decode release keystore
+        id: keystore
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        if: env.RELEASE_KEYSTORE_BASE64 != ''
+        run: |
+          umask 077
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > "${RUNNER_TEMP}/release.jks"
+          chmod 600 "${RUNNER_TEMP}/release.jks"
+          echo "path=${RUNNER_TEMP}/release.jks" >> "$GITHUB_OUTPUT"
+
+      - name: Build Release APK
+        run: >
+          ./gradlew assembleRelease --stacktrace
+          "-PversionName=${VERSION_NAME}"
+          "-PversionCode=${VERSION_CODE}"
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          RELEASE_KEYSTORE_PATH: ${{ steps.keystore.outputs.path }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+
+      - name: Package release assets and checksum
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        run: |
+          mkdir -p release-assets
+          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            cp app/build/outputs/apk/release/app-release.apk "release-assets/frigate-android-v${VERSION_NAME}.apk"
+          else
+            echo "::error::Signed app-release.apk not found (check RELEASE_KEYSTORE_* secrets)" >&2
+            ls -la app/build/outputs/apk/release/ || true
+            exit 1
+          fi
+          (cd release-assets && sha256sum "frigate-android-v${VERSION_NAME}.apk" > SHA256SUMS.txt)
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', steps.version.outputs.version_name) }}
+          name: Frigate Android v${{ steps.version.outputs.version_name }}
+          draft: ${{ steps.version.outputs.is_draft == 'true' }}
+          prerelease: ${{ steps.version.outputs.is_prerelease == 'true' }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/frigate-android-v${{ steps.version.outputs.version_name }}.apk
+            release-assets/SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Clean up release keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/release.jks"
